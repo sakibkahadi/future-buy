@@ -18,7 +18,27 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Authentication
+
+Authentication uses NextAuth with email/password credentials. Copy `.env.example`
+to `.env.local` and set `MONGODB_URI` and `NEXTAUTH_SECRET` before running the
+app. Sign-in and registration are available from the shared homepage dialog;
+the `/login` and `/register` routes redirect to that dialog.
+
+Google sign-in is optional. Set both `GOOGLE_CLIENT_ID` and
+`GOOGLE_CLIENT_SECRET` in `.env.local` to enable it. Configure this callback URL
+in the Google OAuth client:
+
+```text
+http://localhost:3000/api/auth/callback/google
+```
+
+Email addresses are normalized before registration and protected by a unique
+MongoDB index. A verified Google address that already exists uses that existing
+user record rather than creating a duplicate. Add future sign-in providers in
+`src/lib/auth.ts`.
+
+The project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to self-host DM Sans across the app.
 
 ## Learn More
 

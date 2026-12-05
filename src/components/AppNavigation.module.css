@@ -1,0 +1,99 @@
+.mobileHeader {
+  display: none;
+}
+
+.desktopBrand {
+  display: block;
+}
+
+.desktopNav {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.mobileMenu {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .mobileHeader {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .brandAndMenu {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .desktopBrand,
+  .desktopNav {
+    display: none;
+  }
+
+  .mobileMenu {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 10000;
+    display: block;
+    width: 100%;
+    max-height: 100dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    padding: 18px;
+    background: #fff;
+    box-shadow: 0 12px 32px #0f172a24;
+    transform: translateY(-105%);
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      transform 240ms ease,
+      visibility 0s linear 240ms;
+  }
+
+  .menuOpen {
+    transform: translateY(0);
+    visibility: visible;
+    pointer-events: auto;
+    transition:
+      transform 240ms ease,
+      visibility 0s;
+  }
+
+  .menuHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .menuLinks {
+    display: grid;
+    gap: 6px;
+    margin-top: 20px;
+  }
+
+  .menuLinks a {
+    padding: 12px 10px;
+    border-radius: 8px;
+  }
+
+  .menuLinks a:hover,
+  .menuLinks a:focus-visible {
+    background: #f1f5f9;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobileMenu,
+  .menuOpen {
+    transition: none;
+  }
+}
