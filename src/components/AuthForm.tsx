@@ -40,23 +40,27 @@ export function AuthForm({
           toast.error(result.error || "Something went wrong.");
           return;
         }
+        toast.success(
+          result.message || "Verify your email before signing in.",
+        );
+        return;
       }
 
       const result = await signIn("credentials", {
         email: values.email,
         password: values.password,
-        callbackUrl: "/dashboard",
+        callbackUrl: "/auth/continue",
         redirect: false,
       });
       if (!result || result.error) {
-        toast.error("Invalid email or password, or this account is unavailable.");
+        toast.error(
+          "Invalid email or password, or your email has not been verified.",
+        );
         return;
       }
 
-      toast.success(
-        mode === "login" ? "Welcome back." : "Account created successfully.",
-      );
-      router.push(result.url || "/dashboard");
+      toast.success("Welcome back.");
+      router.push(result.url || "/auth/continue");
       router.refresh();
     } catch (error) {
       console.error("Authentication request failed", error);
@@ -134,7 +138,7 @@ export function AuthForm({
             className="w-full"
             disabled={isSubmitting}
             onClick={() =>
-              void signIn("google", { callbackUrl: "/dashboard" })
+              void signIn("google", { callbackUrl: "/auth/continue" })
             }
           >
             Continue with Google

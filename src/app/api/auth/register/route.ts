@@ -1,6 +1,16 @@
 import bcrypt from "bcryptjs";
 import { NextResponse } from "next/server";
+import { isConfiguredAdminEmail } from "@/lib/admin";
+import {
+  createEmailVerificationToken,
+  EMAIL_VERIFICATION_TTL_MS,
+  sendVerificationEmail,
+} from "@/lib/email-verification";
 import { connectDb } from "@/lib/db";
+import {
+  readJsonBody,
+  validationErrorResponse,
+} from "@/lib/request-validation";
 import { authFormSchema } from "@/lib/validations";
 import { User } from "@/models/User";
 
@@ -13,14 +23,21 @@ function isDuplicateEmailError(error: unknown) {
   );
 }
 
+function verifiedEmailConflict() {
+  return NextResponse.json(
+    { error: "This email is already verified. Please sign in instead." },
+    { status: 409 },
+  );
+}
+
 export async function POST(request: Request) {
   try {
-    const parsed = authFormSchema("register").safeParse(await request.json());
+    const body = await readJsonBody(request);
+    if (!body.success) return body.response;
+
+    const parsed = authFormSchema("register").safeParse(body.data);
     if (!parsed.success) {
-      return NextResponse.json(
-        { error: "Enter a name, valid email, and password of at least 8 characters." },
-        { status: 400 },
-      );
+      return validationErrorResponse(parsed.error);
     }
 
     const { name, email, password } = parsed.data;
@@ -29,40 +46,67 @@ export async function POST(request: Request) {
     }
 
     await connectDb();
-    if (await User.exists({ email })) {
-      return NextResponse.json(
-        { error: "An account with that email already exists." },
-        { status: 409 },
-      );
+    let user = await User.findOne({ email });
+    if (user?.emailVerifiedAt) return verifiedEmailConflict();
+
+    const { token, tokenHash } = createEmailVerificationToken();
+    const expiresAt = new Date(Date.now() + EMAIL_VERIFICATION_TTL_MS);
+    let created = false;
+
+    if (user) {
+      if (!user.passwordHash) {
+        user.passwordHash = await bcrypt.hash(password, 12);
+      }
+      user.emailVerificationTokenHash = tokenHash;
+      user.emailVerificationExpiresAt = expiresAt;
+      await user.save();
+    } else {
+      try {
+        await User.create({
+          name: name.trim(),
+          email,
+          passwordHash: await bcrypt.hash(password, 12),
+          emailVerificationTokenHash: tokenHash,
+          emailVerificationExpiresAt: expiresAt,
+          role: isConfiguredAdminEmail(email) ? "admin" : "user",
+        });
+        created = true;
+      } catch (error) {
+        if (!isDuplicateEmailError(error)) throw error;
+
+        user = await User.findOne({ email });
+        if (!user) throw error;
+        if (user.emailVerifiedAt) return verifiedEmailConflict();
+
+        if (!user.passwordHash) {
+          user.passwordHash = await bcrypt.hash(password, 12);
+        }
+        user.emailVerificationTokenHash = tokenHash;
+        user.emailVerificationExpiresAt = expiresAt;
+        await user.save();
+      }
     }
 
-    const adminEmails = (process.env.ADMIN_EMAILS || "")
-      .split(",")
-      .map((value) => value.trim().toLowerCase());
-    const user = await User.create({
-      name: name.trim(),
-      email,
-      passwordHash: await bcrypt.hash(password, 12),
-      role: adminEmails.includes(email) ? "admin" : "user",
-    });
+    const baseUrl = process.env.NEXTAUTH_URL || new URL(request.url).origin;
+    const verificationUrl = new URL("/api/auth/verify-email", baseUrl);
+    verificationUrl.searchParams.set("token", token);
+    await sendVerificationEmail(email, verificationUrl.toString());
 
     return NextResponse.json(
-      { user: { id: user.id, name: user.name, email: user.email } },
-      { status: 201 },
+      {
+        message:
+          "We sent a verification link to your email. Verify it before signing in.",
+      },
+      { status: created ? 201 : 200 },
     );
   } catch (error) {
-    if (isDuplicateEmailError(error)) {
-      return NextResponse.json(
-        { error: "An account with that email already exists." },
-        { status: 409 },
-      );
-    }
-
     console.error("Registration failed", error);
     const message =
-      error instanceof Error && error.message.includes("MONGODB_URI")
-        ? "Database is not configured. Add MONGODB_URI to .env.local and restart the server."
-        : "Unable to create your account. Please try again.";
+      error instanceof Error && error.message === "EMAIL_SMTP_NOT_CONFIGURED"
+        ? "Email delivery is not configured. Set SMTP_USER and SMTP_PASSWORD in .env.local."
+        : error instanceof Error && error.message.includes("MONGODB_URI")
+          ? "Database is not configured. Add MONGODB_URI to .env.local and restart the server."
+          : "Unable to send the verification email. Check your SMTP settings and try again.";
     return NextResponse.json({ error: message }, { status: 503 });
   }
 }

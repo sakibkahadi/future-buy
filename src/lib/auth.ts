@@ -6,6 +6,7 @@ import {
 } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import GoogleProvider from "next-auth/providers/google";
+import { isConfiguredAdminEmail } from "@/lib/admin";
 import { connectDb } from "@/lib/db";
 import { User } from "@/models/User";
 
@@ -51,6 +52,12 @@ const providers: NextAuthOptions["providers"] = [
       const user = await User.findOne({ email });
       if (!user?.passwordHash || user.isBlocked) return null;
       if (!(await bcrypt.compare(password, user.passwordHash))) return null;
+      if (!user.emailVerifiedAt) return null;
+
+      if (isConfiguredAdminEmail(email) && user.role !== "admin") {
+        user.role = "admin";
+        await user.save();
+      }
 
       return {
         id: user.id,
@@ -72,7 +79,7 @@ if (googleClientId && googleClientSecret) {
 
 export const authOptions: NextAuthOptions = {
   secret: process.env.NEXTAUTH_SECRET || process.env.AUTH_SECRET,
-  session: { strategy: "jwt" },
+  session: { strategy: "jwt", maxAge: 24 * 60 * 60 },
   pages: { signIn: "/?auth=login", error: "/?auth=login" },
   providers,
   callbacks: {
@@ -85,14 +92,12 @@ export const authOptions: NextAuthOptions = {
       let existingUser = await User.findOne({ email });
 
       if (!existingUser) {
-        const adminEmails = (process.env.ADMIN_EMAILS || "")
-          .split(",")
-          .map((value) => value.trim().toLowerCase());
         try {
           existingUser = await User.create({
             name: user.name?.trim() || email.split("@")[0],
             email,
-            role: adminEmails.includes(email) ? "admin" : "user",
+            role: isConfiguredAdminEmail(email) ? "admin" : "user",
+            emailVerifiedAt: new Date(),
           });
         } catch (error) {
           if (!isDuplicateKeyError(error)) throw error;
@@ -101,6 +106,16 @@ export const authOptions: NextAuthOptions = {
       }
 
       if (!existingUser || existingUser.isBlocked) return false;
+      if (!existingUser.emailVerifiedAt) {
+        existingUser.emailVerifiedAt = new Date();
+        existingUser.emailVerificationTokenHash = undefined;
+        existingUser.emailVerificationExpiresAt = undefined;
+        await existingUser.save();
+      }
+      if (isConfiguredAdminEmail(email) && existingUser.role !== "admin") {
+        existingUser.role = "admin";
+        await existingUser.save();
+      }
       user.id = existingUser.id;
       return true;
     },
@@ -121,6 +136,8 @@ export async function currentUserId() {
   if (!userId) return null;
 
   await connectDb();
-  const user = await User.findById(userId).select("isBlocked").lean();
-  return user && !user.isBlocked ? userId : null;
+  const user = await User.findById(userId)
+    .select("isBlocked emailVerifiedAt")
+    .lean();
+  return user && !user.isBlocked && user.emailVerifiedAt ? userId : null;
 }

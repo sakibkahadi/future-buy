@@ -4,7 +4,6 @@ import { currentUserId } from "@/lib/auth";
 import { connectDb } from "@/lib/db";
 import { Purchase } from "@/models/Purchase";
 import { DeletePurchaseButton } from "@/components/DeletePurchaseButton";
-import { AppNavigation } from "@/components/AppNavigation";
 import { AddPurchaseButton } from "@/components/AddPurchaseButton";
 export const dynamic = "force-dynamic";
 export default async function Purchases() {
@@ -20,16 +19,7 @@ export default async function Purchases() {
     .sort({ plannedDate: 1, createdAt: -1 })
     .lean();
   return (
-    <main className="app">
-      <AppNavigation
-        brand="FutureBuy"
-        brandHref="/dashboard"
-        links={[
-          { href: "/dashboard", label: "Dashboard" },
-          { href: "/recycle-bin", label: "Recycle bin" },
-          { href: "/purchased", label: "History" },
-        ]}
-      />
+    <main>
       <div className="page-head">
         <div>
           <p className="eyebrow">Purchase plans</p>

@@ -5,7 +5,6 @@ import { connectDb } from "@/lib/db";
 import { User } from "@/models/User";
 import { Purchase } from "@/models/Purchase";
 import { BlockUserButton } from "@/components/BlockUserButton";
-import { AppNavigation } from "@/components/AppNavigation";
 export const dynamic = "force-dynamic";
 export default async function AdminPage() {
   const currentId = await currentUserId();
@@ -58,12 +57,7 @@ export default async function AdminPage() {
   ]);
   const byUser = new Map(stats.map((stat) => [String(stat._id), stat]));
   return (
-    <main className="app">
-      <AppNavigation
-        brand="FutureBuy"
-        brandHref="/dashboard"
-        links={[{ href: "/dashboard", label: "User dashboard" }]}
-      />
+    <main>
       <div className="page-head">
         <div>
           <p className="eyebrow">Administration</p>
